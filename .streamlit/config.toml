@@ -1,4 +1,4 @@
-# Tema dashboard publik padat & bersih (mendukung mode terang & gelap)
+# Tema dashboard publik padat & kontras tinggi (mendukung Light Mode & Dark Mode)
 
 [theme]
 showWidgetBorder = true
@@ -23,41 +23,56 @@ paddingBottom = "3rem"
 primaryColor = "#1D4ED8"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F1F5F9"
-codeBackgroundColor = "#F1F5F9"
+codeBackgroundColor = "#E2E8F0"
 textColor = "#0F172A"
-linkColor = "#1D4ED8"
-borderColor = "#CBD5E1"
-codeTextColor = "#334155"
-greenColor = "#059669"
-redColor = "#DC2626"
-yellowColor = "#D97706"
-orangeColor = "#EA580C"
+linkColor = "#1E40AF"
+borderColor = "#94A3B8"
+codeTextColor = "#0F172A"
+# Warna semantik & teks sekunder kontras tinggi di Light Mode (nyaman dibaca)
+grayColor = "#334155"
+grayTextColor = "#334155"
+grayBackgroundColor = "#E2E8F0"
+greenColor = "#047857"
+greenTextColor = "#065F46"
+greenBackgroundColor = "#D1FAE5"
+redColor = "#B91C1C"
+redTextColor = "#991B1B"
+redBackgroundColor = "#FEE2E2"
+yellowColor = "#B45309"
+yellowTextColor = "#92400E"
+yellowBackgroundColor = "#FEF3C7"
+orangeColor = "#C2410C"
+orangeTextColor = "#9A3412"
+orangeBackgroundColor = "#FFEDD5"
 blueColor = "#1D4ED8"
-violetColor = "#7C3AED"
-grayColor = "#64748B"
+blueTextColor = "#1E3A8A"
+blueBackgroundColor = "#DBEAFE"
+violetColor = "#6D28D9"
+violetTextColor = "#5B21B6"
+violetBackgroundColor = "#EDE9FE"
 chartCategoricalColors = [
     "#1D4ED8",
-    "#059669",
-    "#7C3AED",
-    "#DC2626",
-    "#D97706",
-    "#0284C7",
-    "#64748B",
-    "#EA580C",
+    "#047857",
+    "#6D28D9",
+    "#B91C1C",
+    "#B45309",
+    "#0369A1",
+    "#334155",
+    "#C2410C",
 ]
 chartSequentialColors = [
-    "#F0F9FF",
-    "#E0F2FE",
-    "#BAE6FD",
-    "#7DD3FC",
-    "#38BDF8",
-    "#0EA5E9",
-    "#0284C7",
-    "#0369A1",
-    "#075985",
-    "#0C4A6E",
+    "#EFF6FF",
+    "#DBEAFE",
+    "#BFDBFE",
+    "#93C5FD",
+    "#60A5FA",
+    "#3B82F6",
+    "#2563EB",
+    "#1D4ED8",
+    "#1E40AF",
+    "#1E3A8A",
 ]
-dataframeBorderColor = "#CBD5E1"
+dataframeBorderColor = "#94A3B8"
 dataframeHeaderBackgroundColor = "#E2E8F0"
 dataframeHeaderTextColor = "#0F172A"
 
@@ -69,14 +84,16 @@ codeBackgroundColor = "#1E293B"
 textColor = "#F1F5F9"
 linkColor = "#60A5FA"
 borderColor = "#334155"
-codeTextColor = "#CBD5E1"
+codeTextColor = "#E2E8F0"
+grayColor = "#CBD5E1"
+grayTextColor = "#CBD5E1"
+grayBackgroundColor = "#334155"
 greenColor = "#34D399"
 redColor = "#F87171"
 yellowColor = "#FBBF24"
 orangeColor = "#FB923C"
 blueColor = "#60A5FA"
 violetColor = "#A78BFA"
-grayColor = "#94A3B8"
 chartCategoricalColors = [
     "#60A5FA",
     "#34D399",
@@ -84,7 +101,7 @@ chartCategoricalColors = [
     "#F87171",
     "#FBBF24",
     "#38BDF8",
-    "#94A3B8",
+    "#CBD5E1",
     "#FB923C",
 ]
 chartSequentialColors = [
@@ -108,19 +125,23 @@ paddingTop = "0.75rem"
 paddingBottom = "1.5rem"
 
 [theme.light.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F9"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#E2E8F0"
 codeBackgroundColor = "#E2E8F0"
 textColor = "#0F172A"
-borderColor = "#CBD5E1"
+grayColor = "#334155"
+grayTextColor = "#334155"
+borderColor = "#94A3B8"
 primaryColor = "#1D4ED8"
-linkColor = "#1D4ED8"
+linkColor = "#1E40AF"
 
 [theme.dark.sidebar]
 backgroundColor = "#020617"
 secondaryBackgroundColor = "#1E293B"
 codeBackgroundColor = "#1E293B"
 textColor = "#F1F5F9"
+grayColor = "#CBD5E1"
+grayTextColor = "#CBD5E1"
 borderColor = "#334155"
 primaryColor = "#2563EB"
 linkColor = "#60A5FA"

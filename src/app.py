@@ -1,7 +1,7 @@
 """
-Antarmuka Dashboard Transparansi Data Publik (Phase 3 - UI/UX Polished).
-Mendukung beralih tema Light/Dark Mode dari sidebar, hierarki KPI 3-baris seragam,
-palet finansial netral, tombol interaktif detail polutan, serta diagnostik error ETL.
+Antarmuka Dashboard Transparansi Data Publik (Phase 3 - Final UI/UX Polish).
+Mendukung persistensi state penuh saat beralih Light/Dark Mode (via URL query-params),
+kontras tajam pada kurva & sumbu di Light Mode, badge tidak terpotong, dan spacing proporsional.
 """
 
 from __future__ import annotations
@@ -95,33 +95,38 @@ METRIC_CATALOG: dict[str, dict[str, str | float | bool]] = {
 }
 
 CITY_COLOR_MAP: dict[str, str] = {
-    "Jakarta": "#2563EB",
-    "Surabaya": "#059669",
-    "Bandung": "#7C3AED",
-    "Medan": "#DC2626",
-    "Semarang": "#D97706",
-    "Makassar": "#0891B2",
-    "Yogyakarta": "#DB2777",
-    "Denpasar": "#4F46E5",
+    "Jakarta": "#1D4ED8",
+    "Surabaya": "#047857",
+    "Bandung": "#6D28D9",
+    "Medan": "#B91C1C",
+    "Semarang": "#B45309",
+    "Makassar": "#0369A1",
+    "Yogyakarta": "#BE185D",
+    "Denpasar": "#4338CA",
 }
 
 AQI_COLOR_MAP: dict[str, str] = {
     label: color for _, _, label, color in AQI_CATEGORIES
 }
-AQI_COLOR_MAP["Tidak Diketahui"] = "#64748b"
+AQI_COLOR_MAP["Tidak Diketahui"] = "#475569"
 
 AQI_BADGE_OPTIONS: list[str] = [label for _, _, label, _ in AQI_CATEGORIES] + ["Tidak Diketahui"]
-AQI_BADGE_COLORS: list[str] = [color for _, _, _, color in AQI_CATEGORIES] + ["#64748b"]
+AQI_BADGE_COLORS: list[str] = [color for _, _, _, color in AQI_CATEGORIES] + ["#475569"]
 
 ETL_STATUS_OPTIONS: list[str] = ["SUCCESS", "PARTIAL", "FAILED"]
-# Hijau lembut untuk SUCCESS, kuning-oranye untuk PARTIAL, merah lembut untuk FAILED
-ETL_STATUS_COLORS: list[str] = ["#10b981", "#f59e0b", "#f87171"]
+ETL_STATUS_COLORS: list[str] = ["#059669", "#D97706", "#DC2626"]
 
 TIME_RANGE_OPTIONS: dict[str, int | None] = {
     "24 jam terakhir": 1,
     "7 hari terakhir": 7,
     "30 hari terakhir": 30,
     "Semua data": None,
+}
+
+DOMAIN_TABS: dict[str, str] = {
+    "lingkungan": ":material/air: Kualitas udara & cuaca kota",
+    "kurs": ":material/currency_exchange: Kurs ekonomi publik (IDR)",
+    "audit": ":material/verified: Audit pipeline & unduh data",
 }
 
 EXTRA_TABLE_COLUMNS: dict[str, str] = {
@@ -202,16 +207,17 @@ def extract_etl_error_reason(status: str, message: str | None) -> str:
 
 def apply_chart_theme(fig: go.Figure, is_dark: bool) -> go.Figure:
     """
-    Menyesuaikan warna teks, garis grid/sumbu, latar belakang transparan, dan hover card
-    agar kontras dan bersih baik pada Light Mode maupun Dark Mode.
+    Menyesuaikan kontras teks, ketebalan sumbu koordinat (axes), garis grid, dan hover card
+    agar terlihat tajam dan jelas baik pada Light Mode maupun Dark Mode.
     """
     text_color = "#F1F5F9" if is_dark else "#0F172A"
-    muted_text = "#CBD5E1" if is_dark else "#334155"
-    grid_color = "rgba(148, 163, 184, 0.16)" if is_dark else "rgba(15, 23, 42, 0.08)"
-    axis_line = "#334155" if is_dark else "#CBD5E1"
+    tick_color = "#CBD5E1" if is_dark else "#1E293B"
+    grid_color = "rgba(148, 163, 184, 0.18)" if is_dark else "rgba(71, 85, 105, 0.24)"
+    axis_line = "#475569" if is_dark else "#475569"
+    zero_line = "#64748B" if is_dark else "#334155"
     hover_bg = "#0F172A" if is_dark else "#FFFFFF"
     hover_fg = "#F8FAFC" if is_dark else "#0F172A"
-    hover_border = "#475569" if is_dark else "#CBD5E1"
+    hover_border = "#475569" if is_dark else "#64748B"
 
     fig.update_layout(
         template="plotly_dark" if is_dark else "plotly_white",
@@ -222,57 +228,71 @@ def apply_chart_theme(fig: go.Figure, is_dark: bool) -> go.Figure:
         hoverlabel=dict(
             bgcolor=hover_bg,
             bordercolor=hover_border,
-            font=dict(color=hover_fg, size=12),
+            font=dict(color=hover_fg, size=12.5),
             namelength=-1,
         ),
     )
     fig.update_xaxes(
-        gridcolor=grid_color,
+        showline=True,
+        linewidth=1.5,
         linecolor=axis_line,
-        zerolinecolor=axis_line,
-        tickfont=dict(color=muted_text),
-        title_font=dict(color=text_color),
+        showgrid=True,
+        gridwidth=1,
+        gridcolor=grid_color,
+        zerolinecolor=zero_line,
+        zerolinewidth=1.6,
+        ticks="outside",
+        tickwidth=1.2,
+        tickcolor=axis_line,
+        tickfont=dict(color=tick_color, size=12),
+        title_font=dict(color=text_color, size=13),
     )
     fig.update_yaxes(
-        gridcolor=grid_color,
+        showline=True,
+        linewidth=1.5,
         linecolor=axis_line,
-        zerolinecolor=axis_line,
-        tickfont=dict(color=muted_text),
-        title_font=dict(color=text_color),
+        showgrid=True,
+        gridwidth=1,
+        gridcolor=grid_color,
+        zerolinecolor=zero_line,
+        zerolinewidth=1.6,
+        ticks="outside",
+        tickwidth=1.2,
+        tickcolor=axis_line,
+        tickfont=dict(color=tick_color, size=12),
+        title_font=dict(color=text_color, size=13),
     )
     return fig
 
 
 # ============================================================================
-# DETEKSI & SINKRONISASI TEMA (LIGHT MODE & DARK MODE)
+# DETEKSI & SINKRONISASI TEMA DENGAN STATE PERSISTENCE (QUERY PARAMS)
 # ============================================================================
 
 LIGHT_LABEL = ":material/light_mode: Light mode"
 DARK_LABEL = ":material/dark_mode: Dark mode"
 
 runtime_theme_type = str(getattr(st.context.theme, "type", "") or "").lower()
-query_theme_type = str(st.query_params.get("theme", "") or "").lower()
+query_theme_type = str(st.query_params.get("mode_tema", "") or "").lower()
 
 if query_theme_type in ("light", "dark"):
-    active_theme_mode = query_theme_type
+    default_theme_mode = query_theme_type
 elif runtime_theme_type in ("light", "dark"):
-    active_theme_mode = runtime_theme_type
+    default_theme_mode = runtime_theme_type
 else:
-    active_theme_mode = "light"
+    default_theme_mode = "light"
 
 
 def _handle_sidebar_theme_change() -> None:
     chosen = st.session_state.get("sidebar_theme_selector")
     if chosen == LIGHT_LABEL:
-        st.query_params["theme"] = "light"
-        st.session_state["pending_theme_reload"] = "Light"
+        st.session_state["pending_theme_reload"] = ("Light", "light")
     elif chosen == DARK_LABEL:
-        st.query_params["theme"] = "dark"
-        st.session_state["pending_theme_reload"] = "Dark"
+        st.session_state["pending_theme_reload"] = ("Dark", "dark")
 
 
 # ============================================================================
-# HEADER & SIDEBAR CONTROLS
+# HEADER & SIDEBAR CONTROLS (TERIKAT KE URL AGAR TIDAK RESET SAAT SWITCH TEMA)
 # ============================================================================
 
 env_all_df = fetch_cached_environmental_data()
@@ -291,14 +311,11 @@ with st.sidebar:
     selected_theme_label = st.segmented_control(
         "Tema tampilan",
         options=[LIGHT_LABEL, DARK_LABEL],
-        default=DARK_LABEL if active_theme_mode == "dark" else LIGHT_LABEL,
+        default=DARK_LABEL if default_theme_mode == "dark" else LIGHT_LABEL,
         on_change=_handle_sidebar_theme_change,
         key="sidebar_theme_selector",
     )
-    if selected_theme_label == DARK_LABEL:
-        active_theme_mode = "dark"
-    elif selected_theme_label == LIGHT_LABEL:
-        active_theme_mode = "light"
+    active_theme_mode = "dark" if selected_theme_label == DARK_LABEL else "light"
 
     st.divider()
 
@@ -307,6 +324,7 @@ with st.sidebar:
         options=list(TIME_RANGE_OPTIONS.keys()),
         default="7 hari terakhir",
         key="time_range_selector",
+        bind="query-params",
     )
     if not selected_range_label:
         selected_range_label = "7 hari terakhir"
@@ -317,6 +335,7 @@ with st.sidebar:
         format_func=lambda k: str(METRIC_CATALOG[k]["label"]),
         index=0,
         key="primary_metric_selector",
+        bind="query-params",
     )
 
     selected_cities = st.multiselect(
@@ -324,6 +343,7 @@ with st.sidebar:
         options=available_cities,
         default=available_cities,
         key="city_multiselect",
+        bind="query-params",
     )
 
     agg_granularity = st.segmented_control(
@@ -331,6 +351,7 @@ with st.sidebar:
         options=["Per jam", "Rata-rata harian"],
         default="Rata-rata harian" if TIME_RANGE_OPTIONS[selected_range_label] in (30, None) else "Per jam",
         key="granularity_selector",
+        bind="query-params",
     )
     if not agg_granularity:
         agg_granularity = "Per jam"
@@ -361,17 +382,22 @@ with st.sidebar:
                 title="Pembaruan gagal",
             )
 
-# Terapkan perubahan tema native Streamlit (localStorage) ketika pengguna menekan toggle tema
+# Sinkronisasi tema ke localStorage dengan mempertahankan seluruh parameter URL (tab & filter aktif)
 pending_theme = st.session_state.pop("pending_theme_reload", None)
-if pending_theme in ("Light", "Dark"):
+if isinstance(pending_theme, tuple) and len(pending_theme) == 2:
+    storage_val, query_val = pending_theme
     st.html(
         f"""<script>
         try {{
             const key = "stActiveTheme-" + window.location.pathname + "-v2";
-            const desired = JSON.stringify("{pending_theme}");
+            const desired = JSON.stringify("{storage_val}");
             if (window.localStorage.getItem(key) !== desired) {{
                 window.localStorage.setItem(key, desired);
-                window.location.reload();
+                window.setTimeout(() => {{
+                    const nextUrl = new URL(window.location.href);
+                    nextUrl.searchParams.set("mode_tema", "{query_val}");
+                    window.location.replace(nextUrl.toString());
+                }}, 90);
             }}
         }} catch (err) {{
             console.warn("Theme sync skipped:", err);
@@ -433,27 +459,25 @@ metric_unit = str(metric_info["unit"])
 inverse_delta = bool(metric_info["inverse_delta"])
 
 # ============================================================================
-# NAVIGASI TOPIK DATA PUBLIK
+# NAVIGASI TOPIK DATA PUBLIK (TERIKAT KE QUERY PARAMS AGAR PERSIST SAAT SWITCH TEMA)
 # ============================================================================
 
-active_section = st.segmented_control(
+active_tab_key = st.segmented_control(
     "Kategori transparansi publik",
-    options=[
-        ":material/air: Kualitas udara & cuaca kota",
-        ":material/currency_exchange: Kurs ekonomi publik (IDR)",
-        ":material/verified: Audit pipeline & unduh data",
-    ],
-    default=":material/air: Kualitas udara & cuaca kota",
+    options=list(DOMAIN_TABS.keys()),
+    format_func=lambda k: DOMAIN_TABS[k],
+    default="lingkungan",
     key="domain_view_selector",
+    bind="query-params",
 )
-if not active_section:
-    active_section = ":material/air: Kualitas udara & cuaca kota"
+if not active_tab_key:
+    active_tab_key = "lingkungan"
 
 # ============================================================================
 # BAGIAN 1: KUALITAS UDARA & CUACA KOTA INDONESIA
 # ============================================================================
 
-if active_section == ":material/air: Kualitas udara & cuaca kota":
+if active_tab_key == "lingkungan":
     current_series = filtered_df[selected_metric_key].dropna()
     prev_series = (
         prev_period_df[selected_metric_key].dropna()
@@ -463,7 +487,6 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
 
     avg_val = float(current_series.mean()) if not current_series.empty else 0.0
     max_val = float(current_series.max()) if not current_series.empty else 0.0
-    min_val = float(current_series.min()) if not current_series.empty else 0.0
 
     prev_avg = float(prev_series.mean()) if not prev_series.empty else None
     prev_max = float(prev_series.max()) if not prev_series.empty else None
@@ -490,7 +513,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
 
     delta_color_mode = "inverse" if inverse_delta else "normal"
 
-    # FR-3.3: Ringkasan Metrik Utama — Hierarki 3 Baris Rapi & Tinggi Kotak Seragam (Equal Height)
+    # FR-3.3: Ringkasan Metrik Utama — Hierarki 3 Baris Rapi & Tinggi Kotak Seragam
     with st.grid(4, row_height=138, gap="small"):
         st.metric(
             label=f"Rata-rata ({selected_range_label})",
@@ -514,7 +537,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             st.metric(
                 label="Tertinggi saat ini",
                 value=f"{highest_city_row[selected_metric_key]:.1f} {metric_unit}",
-                delta=f"{highest_city_row['city']} ({highest_city_row['aqi_category']})",
+                delta=f"{highest_city_row['city']} · {highest_city_row['aqi_category']}",
                 delta_color="off",
                 delta_arrow="off",
                 border=True,
@@ -535,7 +558,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             st.metric(
                 label="Terendah saat ini",
                 value=f"{lowest_city_row[selected_metric_key]:.1f} {metric_unit}",
-                delta=f"{lowest_city_row['city']} ({lowest_city_row['aqi_category']})",
+                delta=f"{lowest_city_row['city']} · {lowest_city_row['aqi_category']}",
                 delta_color="off",
                 delta_arrow="off",
                 border=True,
@@ -590,7 +613,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
         )
         fig_line.update_traces(
             mode="lines",
-            line=dict(width=2.3),
+            line=dict(width=2.6 if not is_dark_mode else 2.3),
             hovertemplate="<b>%{fullData.name}</b>: %{y:,.2f} " + metric_unit + "<extra></extra>",
         )
 
@@ -599,14 +622,15 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
         fig_line.add_hline(
             y=threshold_val,
             line_dash="dash",
-            line_color="#DC2626" if not is_dark_mode else "#F87171",
+            line_color="#B91C1C" if not is_dark_mode else "#F87171",
+            line_width=1.8,
             annotation_text=threshold_lbl,
             annotation_position="top left",
-            annotation_font_color="#DC2626" if not is_dark_mode else "#FCA5A5",
+            annotation_font_color="#991B1B" if not is_dark_mode else "#FCA5A5",
         )
         apply_chart_theme(fig_line, is_dark_mode)
-        legend_bg = "rgba(30, 41, 59, 0.85)" if is_dark_mode else "rgba(241, 245, 249, 0.92)"
-        legend_border = "#334155" if is_dark_mode else "#CBD5E1"
+        legend_bg = "rgba(30, 41, 59, 0.88)" if is_dark_mode else "rgba(241, 245, 249, 0.96)"
+        legend_border = "#475569" if is_dark_mode else "#94A3B8"
         fig_line.update_layout(
             hovermode="x unified",
             margin=dict(l=16, r=16, t=44, b=16),
@@ -672,12 +696,14 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                 },
             )
             fig_bar.update_traces(
+                marker_line_width=1.0 if not is_dark_mode else 0.5,
+                marker_line_color="#334155" if not is_dark_mode else "#0F172A",
                 hovertemplate=(
                     "<b>%{y}</b> (%{customdata[0]})<br>"
                     "Rata-rata: %{x:,.2f} " + metric_unit + "<br>"
                     "Nilai puncak: %{customdata[1]:,.2f} " + metric_unit + "<br>"
                     "Status udara rata-rata: %{customdata[2]}<extra></extra>"
-                )
+                ),
             )
             apply_chart_theme(fig_bar, is_dark_mode)
             fig_bar.update_layout(
@@ -702,6 +728,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                     default="Nasional",
                     label_visibility="collapsed",
                     key="map_region_focus",
+                    bind="query-params",
                 )
                 if not map_focus:
                     map_focus = "Nasional"
@@ -711,6 +738,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                     value=(map_focus == "Nasional"),
                     help="Mengelompokkan titik kota yang berdekatan saat peta diperkecil (zoom-out) agar tidak saling menumpuk.",
                     key="map_cluster_toggle",
+                    persist_state="session",
                 )
 
             map_df = latest_per_city.dropna(subset=["latitude", "longitude"]).copy()
@@ -718,7 +746,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             aqi_clipped = map_df["us_aqi"].fillna(30.0).clip(lower=10.0, upper=200.0)
             marker_sizes = (10.0 + ((aqi_clipped - 10.0) / 190.0) * 7.0).round(1).tolist()
             marker_colors = [
-                AQI_COLOR_MAP.get(str(cat), "#64748b") for cat in map_df["aqi_category"]
+                AQI_COLOR_MAP.get(str(cat), "#475569") for cat in map_df["aqi_category"]
             ]
 
             hover_texts = [
@@ -747,7 +775,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                     mode="markers+text" if map_focus == "Jawa & Bali" else "markers",
                     text=map_df["city"].tolist(),
                     textposition="top center",
-                    textfont=dict(size=11, color=map_label_color),
+                    textfont=dict(size=11.5, color=map_label_color),
                     hovertext=hover_texts,
                     hoverinfo="text",
                     marker=dict(
@@ -785,7 +813,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                 ":red-badge[Tidak Sehat (>100)] — perbesar peta untuk mengurai titik klaster."
             )
 
-    # Ringkasan Tabel Kondisi Terkini + Tombol Interaktif Mencolok untuk Detail Polutan Kimia
+    # Ringkasan Tabel Kondisi Terkini (Lebar Kolom Badge Cukup & Spacing Tombol Proporsional)
     with st.container(border=True):
         tbl_head_col1, tbl_head_col2 = st.columns([2, 3], vertical_alignment="center")
         with tbl_head_col1:
@@ -798,6 +826,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                 default=[],
                 selection_mode="multi",
                 key="summary_extra_cols_pills",
+                bind="query-params",
             )
 
         table_df = latest_per_city.sort_values("us_aqi", ascending=False).copy()
@@ -814,21 +843,22 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             table_df[dedup_visible_cols],
             hide_index=True,
             column_config={
-                "city": st.column_config.TextColumn("Kota", pinned=True),
+                "city": st.column_config.TextColumn("Kota", pinned=True, width=130),
                 "aqi_badge": st.column_config.MultiselectColumn(
                     "Status udara",
                     options=AQI_BADGE_OPTIONS,
                     color=AQI_BADGE_COLORS,
+                    width=225,
                 ),
                 "us_aqi": st.column_config.ProgressColumn(
-                    "US AQI", format="%.0f", min_value=0, max_value=200
+                    "US AQI", format="%.0f", min_value=0, max_value=200, width=140
                 ),
                 "pm2_5": st.column_config.NumberColumn("PM2.5 (µg/m³)", format="%.1f"),
                 "temperature_2m": st.column_config.NumberColumn("Suhu (°C)", format="%.1f"),
                 "timestamp": st.column_config.DatetimeColumn(
-                    "Waktu observasi", format="DD MMM YYYY, HH:mm"
+                    "Waktu observasi", format="DD MMM YYYY, HH:mm", width=165
                 ),
-                "province": st.column_config.TextColumn("Provinsi"),
+                "province": st.column_config.TextColumn("Provinsi", width=155),
                 "pm10": st.column_config.NumberColumn("PM10 (µg/m³)", format="%.1f"),
                 "relative_humidity_2m": st.column_config.NumberColumn("Kelembapan (%)", format="%.0f"),
                 "precipitation": st.column_config.NumberColumn("Curah hujan (mm)", format="%.1f"),
@@ -838,7 +868,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             alt="Tabel ringkas indikator kualitas udara dan suhu terbaru untuk setiap kota",
         )
 
-        # Requirement #4: Tombol aksi interaktif yang mencolok untuk detail polutan kimia
+        st.space("xsmall")
         is_detail_open = bool(st.session_state.get("show_full_pollutants", False))
         detail_btn_label = (
             ":material/expand_less: Sembunyikan tabel detail polutan kimia (CO, NO₂, O₃, PM10) & meteorologi"
@@ -855,6 +885,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             st.rerun()
 
         if st.session_state.get("show_full_pollutants", False):
+            st.space("xsmall")
             with st.container(border=True):
                 st.markdown("**Matriks lengkap polutan kimia gas & parameter meteorologi per kota**")
                 detail_cols = [
@@ -874,8 +905,8 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                     table_df[avail_detail_cols],
                     hide_index=True,
                     column_config={
-                        "city": st.column_config.TextColumn("Kota", pinned=True),
-                        "province": st.column_config.TextColumn("Provinsi"),
+                        "city": st.column_config.TextColumn("Kota", pinned=True, width=130),
+                        "province": st.column_config.TextColumn("Provinsi", width=155),
                         "pm10": st.column_config.NumberColumn("PM10 (µg/m³)", format="%.1f"),
                         "carbon_monoxide": st.column_config.NumberColumn("CO (µg/m³)", format="%.1f"),
                         "nitrogen_dioxide": st.column_config.NumberColumn("NO₂ (µg/m³)", format="%.1f"),
@@ -888,12 +919,15 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                     alt="Tabel detail polutan kimia dan cuaca lengkap per kota",
                 )
 
+        # Jarak bawah (margin-bottom) agar tombol aksi tidak menempel pada tepi kontainer
+        st.space("small")
+
 
 # ============================================================================
-# BAGIAN 2: INDIKATOR KURS EKONOMI PUBLIK (IDR) — PALET FINANSIAL NETRAL
+# BAGIAN 2: INDIKATOR KURS EKONOMI PUBLIK (IDR) — KONTRAS TINGGI DI LIGHT MODE
 # ============================================================================
 
-elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
+elif active_tab_key == "kurs":
     if fx_all_df.empty:
         st.info(
             "Data nilai tukar publik belum tersedia di database.",
@@ -916,11 +950,11 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
             default=["USD", "SGD", "EUR", "JPY"] if "USD" in currencies_avail else currencies_avail[:4],
             selection_mode="multi",
             key="fx_currency_pills",
+            bind="query-params",
         )
         if not selected_ccy:
             selected_ccy = currencies_avail[:1]
 
-        # KPI Cards kurs mata uang seragam dengan skema netral finansial (tanpa warna merah bahaya)
         top_ccy_list = selected_ccy[:4]
         with st.grid(len(top_ccy_list), row_height=175, gap="small"):
             for ccy in top_ccy_list:
@@ -944,11 +978,14 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
 
         col_fx_trend, col_fx_change = st.columns([3, 2])
 
-        # Skema warna finansial profesional (Biru Kobalt / Indigo & Hijau Teal — tanpa merah peringatan)
-        fin_line_color = "#38BDF8" if is_dark_mode else "#1D4ED8"
-        fin_marker_color = "#818CF8" if is_dark_mode else "#4338CA"
-        fin_bar_up_color = "#6366F1" if is_dark_mode else "#2563EB"     # Indigo / Royal Blue
-        fin_bar_down_color = "#2DD4BF" if is_dark_mode else "#0D9488"   # Calm Financial Teal
+        # Skema warna finansial tajam & kontras tinggi (khususnya di Light Mode)
+        fin_line_color = "#38BDF8" if is_dark_mode else "#1E40AF"
+        fin_marker_fill = "#818CF8" if is_dark_mode else "#1D4ED8"
+        fin_marker_outline = "#0F172A" if is_dark_mode else "#FFFFFF"
+        fin_bar_up_fill = "#6366F1" if is_dark_mode else "#1D4ED8"
+        fin_bar_up_border = "#A5B4FC" if is_dark_mode else "#1E3A8A"
+        fin_bar_down_fill = "#14B8A6" if is_dark_mode else "#047857"
+        fin_bar_down_border = "#5EEAD4" if is_dark_mode else "#064E3B"
 
         with col_fx_trend:
             with st.container(border=True):
@@ -957,6 +994,7 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                     options=selected_ccy,
                     index=0,
                     key="fx_focus_select",
+                    bind="query-params",
                 )
                 focus_df = fx_filtered[fx_filtered["currency"] == focus_ccy].sort_values("date_dt").copy()
                 focus_df["rupiah_lengkap"] = focus_df["idr_per_unit"].apply(format_rupiah_id)
@@ -968,8 +1006,12 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                         y=focus_df["idr_per_unit"],
                         customdata=focus_df["rupiah_lengkap"],
                         mode="lines+markers",
-                        line=dict(color=fin_line_color, width=2.6),
-                        marker=dict(size=6, color=fin_marker_color),
+                        line=dict(color=fin_line_color, width=3.5 if not is_dark_mode else 3.0),
+                        marker=dict(
+                            size=7.5,
+                            color=fin_marker_fill,
+                            line=dict(width=1.8, color=fin_marker_outline),
+                        ),
                         name=f"1 {focus_ccy}",
                         hovertemplate=(
                             "<b>1 " + focus_ccy + "</b> = <b>%{customdata}</b><extra></extra>"
@@ -990,8 +1032,8 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                         separatethousands=True,
                     ),
                     hovermode="x unified",
-                    height=390,
-                    margin=dict(l=24, r=16, t=44, b=16),
+                    height=395,
+                    margin=dict(l=28, r=18, t=44, b=18),
                 )
                 st.plotly_chart(
                     fig_fx,
@@ -1001,7 +1043,7 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
         with col_fx_change:
             with st.container(border=True):
                 st.subheader(":material/trending_up: Perubahan relatif periode ini (%)")
-                st.caption("Biru: apresiasi valas terhadap IDR | Hijau teal: penguatan nilai IDR.")
+                st.caption("Biru tua: apresiasi valas terhadap IDR | Hijau emerald: penguatan nilai IDR.")
                 pct_rows = []
                 for ccy in currencies_avail:
                     sub = fx_filtered[fx_filtered["currency"] == ccy].sort_values("date_dt")
@@ -1018,8 +1060,12 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                         )
                 pct_df = pd.DataFrame(pct_rows).sort_values("pct_change", ascending=True)
                 if not pct_df.empty:
-                    bar_colors = [
-                        fin_bar_up_color if val > 0 else fin_bar_down_color
+                    bar_fills = [
+                        fin_bar_up_fill if val > 0 else fin_bar_down_fill
+                        for val in pct_df["pct_change"]
+                    ]
+                    bar_borders = [
+                        fin_bar_up_border if val > 0 else fin_bar_down_border
                         for val in pct_df["pct_change"]
                     ]
                     fig_fx_bar = go.Figure(
@@ -1028,7 +1074,12 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                             y=pct_df["currency"],
                             orientation="h",
                             customdata=pct_df["rupiah_lengkap"],
-                            marker_color=bar_colors,
+                            text=[f"{v:+.2f}%" for v in pct_df["pct_change"]],
+                            textposition="auto",
+                            marker=dict(
+                                color=bar_fills,
+                                line=dict(color=bar_borders, width=1.6 if not is_dark_mode else 1.2),
+                            ),
                             hovertemplate=(
                                 "<b>1 %{y}</b> = <b>%{customdata}</b><br>"
                                 "Perubahan periode ini: %{x:+.2f}%<extra></extra>"
@@ -1036,11 +1087,16 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                         )
                     )
                     apply_chart_theme(fig_fx_bar, is_dark_mode)
+                    fig_fx_bar.update_xaxes(
+                        zeroline=True,
+                        zerolinecolor="#1E293B" if not is_dark_mode else "#94A3B8",
+                        zerolinewidth=2.0,
+                    )
                     fig_fx_bar.update_layout(
                         xaxis_title="Perubahan (%)",
                         yaxis_title="Mata uang",
-                        height=365,
-                        margin=dict(l=12, r=12, t=12, b=12),
+                        height=370,
+                        margin=dict(l=14, r=18, t=12, b=16),
                     )
                     st.plotly_chart(
                         fig_fx_bar,
@@ -1049,7 +1105,7 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
 
 
 # ============================================================================
-# BAGIAN 3: AUDIT PIPELINE & UNDUH DATA TERBUKA (STATUS BADGE & ERROR DIAGNOSTICS)
+# BAGIAN 3: AUDIT PIPELINE & UNDUH DATA TERBUKA (BADGE UTUH & DIAGNOSTIK ERROR)
 # ============================================================================
 
 else:
@@ -1087,21 +1143,21 @@ else:
                     column_config={
                         "status_badge": st.column_config.MultiselectColumn(
                             "Status",
-                            help="Indikator keberhasilan pipeline ETL (SUCCESS = hijau, PARTIAL = kuning, FAILED = merah lembut).",
+                            help="Indikator keberhasilan pipeline ETL (SUCCESS = hijau, PARTIAL = oranye, FAILED = merah).",
                             options=ETL_STATUS_OPTIONS,
                             color=ETL_STATUS_COLORS,
-                            width="small",
+                            width=135,
                         ),
                         "error_reason": st.column_config.TextColumn(
                             "Detail / Kode Error",
                             help="Penyebab singkat apabila eksekusi gagal (misal API Timeout, DNS / Network Unreachable, atau HTTP 502). Klik sel untuk detail penuh.",
-                            width="medium",
+                            width=210,
                         ),
                         "run_started_at": st.column_config.DatetimeColumn(
-                            "Mulai (UTC)", format="DD MMM YYYY, HH:mm:ss"
+                            "Mulai (UTC)", format="DD MMM YYYY, HH:mm:ss", width=165
                         ),
                         "run_finished_at": st.column_config.DatetimeColumn(
-                            "Selesai (UTC)", format="DD MMM YYYY, HH:mm:ss"
+                            "Selesai (UTC)", format="DD MMM YYYY, HH:mm:ss", width=165
                         ),
                         "env_rows_upserted": st.column_config.NumberColumn(
                             "Baris cuaca & AQI", format="%d"
