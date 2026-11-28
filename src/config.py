@@ -124,3 +124,13 @@ def classify_aqi(aqi_value: float | int | None) -> str:
         if low <= val <= high:
             return label
     return "Berbahaya" if val > 300 else "Tidak Diketahui"
+
+
+def format_rupiah_id(amount: float) -> str:
+    """
+    Memformat nominal angka ke format Rupiah Indonesia lengkap yang ramah pengguna awam
+    (pemisah ribuan titik & desimal koma, contoh: Rp 18.378,30).
+    """
+    formatted_us = f"{amount:,.2f}"
+    formatted_id = formatted_us.replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"Rp {formatted_id}"

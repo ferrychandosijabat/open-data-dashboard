@@ -1,5 +1,5 @@
 """
-Antarmuka Dashboard Transparansi Data Publik (Phase 3).
+Antarmuka Dashboard Transparansi Data Publik (Phase 3 - UX & Visual Refined).
 Dibangun menggunakan Streamlit dan Plotly untuk menyajikan visualisasi interaktif
 kualitas udara, cuaca perkotaan Indonesia, serta indikator kurs ekonomi publik.
 """
@@ -20,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.config import AQI_CATEGORIES, INDONESIAN_CITIES, classify_aqi
+from src.config import AQI_CATEGORIES, INDONESIAN_CITIES, classify_aqi, format_rupiah_id
 from src.database import (
     create_db_engine,
     get_database_backend_label,
@@ -90,16 +90,43 @@ METRIC_CATALOG: dict[str, dict[str, str | float | bool]] = {
     },
 }
 
+# Palet warna konsisten & kontras tinggi untuk masing-masing kota di Indonesia
+CITY_COLOR_MAP: dict[str, str] = {
+    "Jakarta": "#2563EB",     # Royal Blue
+    "Surabaya": "#059669",    # Emerald Green
+    "Bandung": "#7C3AED",     # Vivid Violet
+    "Medan": "#DC2626",       # Crimson Red
+    "Semarang": "#D97706",    # Warm Amber
+    "Makassar": "#0891B2",    # Deep Cyan
+    "Yogyakarta": "#DB2777",  # Magenta Rose
+    "Denpasar": "#4F46E5",    # Indigo
+}
+
 AQI_COLOR_MAP: dict[str, str] = {
     label: color for _, _, label, color in AQI_CATEGORIES
 }
 AQI_COLOR_MAP["Tidak Diketahui"] = "#64748b"
+
+AQI_BADGE_OPTIONS: list[str] = [label for _, _, label, _ in AQI_CATEGORIES] + ["Tidak Diketahui"]
+AQI_BADGE_COLORS: list[str] = [color for _, _, _, color in AQI_CATEGORIES] + ["#64748b"]
+
+ETL_STATUS_OPTIONS: list[str] = ["SUCCESS", "PARTIAL", "FAILED"]
+ETL_STATUS_COLORS: list[str] = ["#10b981", "#f59e0b", "#ef4444"]
 
 TIME_RANGE_OPTIONS: dict[str, int | None] = {
     "24 jam terakhir": 1,
     "7 hari terakhir": 7,
     "30 hari terakhir": 30,
     "Semua data": None,
+}
+
+EXTRA_TABLE_COLUMNS: dict[str, str] = {
+    "province": "Provinsi",
+    "pm10": "PM10",
+    "relative_humidity_2m": "Kelembapan",
+    "precipitation": "Curah hujan",
+    "wind_speed_10m": "Angin",
+    "uv_index": "Indeks UV",
 }
 
 
@@ -375,12 +402,12 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
         else:
             st.metric(label="Terendah saat ini", value="-", border=True)
 
-    # FR-3.2: Grafik Garis Interaktif Deret Waktu (Plotly Line Chart dengan Zoom & Hover Tooltips)
+    # FR-3.2: Grafik Garis Interaktif Deret Waktu (Kontras Tinggi & Unified Non-Overlapping Tooltip)
     with st.container(border=True):
         st.subheader(f":material/show_chart: Tren deret waktu — {metric_label}")
         st.caption(
-            "Gunakan fitur tarik-area untuk memperbesar (*zoom*), klik legenda kota untuk menyembunyikan/menampilkan seri, "
-            "atau geser pengatur rentang bawah untuk inspeksi detail."
+            "Klik nama kota pada legenda di atas grafik untuk menyembunyikan/menampilkan seri, "
+            "klik dua kali untuk fokus pada satu kota, atau tarik area grafik untuk *zoom*."
         )
 
         if agg_granularity == "Rata-rata harian":
@@ -390,10 +417,12 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
                 .rename(columns={"date": "waktu"})
             )
             plot_ts_df["waktu"] = pd.to_datetime(plot_ts_df["waktu"])
+            x_hover_fmt = "%d %b %Y"
         else:
             plot_ts_df = filtered_df[["timestamp", "city", selected_metric_key]].rename(
                 columns={"timestamp": "waktu"}
             )
+            x_hover_fmt = "%d %b %Y, %H:%M WIB"
 
         plot_ts_df = plot_ts_df.sort_values(["city", "waktu"])
 
@@ -402,6 +431,7 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             x="waktu",
             y=selected_metric_key,
             color="city",
+            color_discrete_map=CITY_COLOR_MAP,
             labels={
                 "waktu": "Waktu observasi (WIB)",
                 selected_metric_key: f"{metric_label} ({metric_unit})",
@@ -410,7 +440,8 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
         )
         fig_line.update_traces(
             mode="lines",
-            hovertemplate="<b>%{fullData.name}</b>: %{y:.2f} " + metric_unit + "<extra></extra>",
+            line=dict(width=2.3),
+            hovertemplate="<b>%{fullData.name}</b>: %{y:,.2f} " + metric_unit + "<extra></extra>",
         )
 
         threshold_val = float(metric_info["threshold"])
@@ -424,22 +455,46 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
         )
         fig_line.update_layout(
             hovermode="x unified",
-            margin=dict(l=16, r=16, t=24, b=16),
-            height=430,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-            xaxis=dict(rangeslider=dict(visible=True, thickness=0.06)),
+            hoverlabel=dict(
+                bgcolor="#0F172A",
+                bordercolor="#334155",
+                font=dict(color="#F8FAFC", size=12),
+                namelength=-1,
+            ),
+            margin=dict(l=16, r=16, t=42, b=16),
+            height=450,
+            legend=dict(
+                title=dict(text="Kota (klik untuk filter): "),
+                orientation="h",
+                yanchor="bottom",
+                y=1.03,
+                xanchor="left",
+                x=0,
+                bgcolor="rgba(148, 163, 184, 0.14)",
+                bordercolor="rgba(148, 163, 184, 0.35)",
+                borderwidth=1,
+                font=dict(size=12),
+                itemsizing="constant",
+                itemclick="toggle",
+                itemdoubleclick="toggleothers",
+            ),
+            xaxis=dict(
+                hoverformat=x_hover_fmt,
+                rangeslider=dict(visible=True, thickness=0.06),
+            ),
         )
         st.plotly_chart(
             fig_line,
             alt=f"Grafik garis tren {metric_label} antar kota di Indonesia",
         )
 
-    # Baris 2: Grafik Batang Perbandingan Kota & Peta Sebaran Geografis
+    # Baris 2: Grafik Batang Perbandingan Kota & Peta Sebaran Proporsional / Klaster
     col_bar, col_map = st.columns(2)
 
     with col_bar:
         with st.container(border=True):
             st.subheader(":material/bar_chart: Perbandingan rata-rata & puncak antar kota")
+            st.caption("Warna batang mencerminkan kategori rata-rata indeks kualitas udara (US AQI).")
             city_summary_df = (
                 filtered_df.groupby(["city", "province"], as_index=False)
                 .agg(
@@ -471,14 +526,19 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
             fig_bar.update_traces(
                 hovertemplate=(
                     "<b>%{y}</b> (%{customdata[0]})<br>"
-                    "Rata-rata: %{x:.2f} " + metric_unit + "<br>"
-                    "Nilai puncak: %{customdata[1]:.2f} " + metric_unit + "<br>"
+                    "Rata-rata: %{x:,.2f} " + metric_unit + "<br>"
+                    "Nilai puncak: %{customdata[1]:,.2f} " + metric_unit + "<br>"
                     "Status udara rata-rata: %{customdata[2]}<extra></extra>"
                 )
             )
             fig_bar.update_layout(
-                margin=dict(l=12, r=12, t=20, b=12),
-                height=390,
+                hoverlabel=dict(
+                    bgcolor="#0F172A",
+                    bordercolor="#334155",
+                    font=dict(color="#F8FAFC", size=12),
+                ),
+                margin=dict(l=12, r=12, t=28, b=12),
+                height=420,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
             st.plotly_chart(
@@ -489,98 +549,194 @@ if active_section == ":material/air: Kualitas udara & cuaca kota":
     with col_map:
         with st.container(border=True):
             st.subheader(":material/map: Peta sebaran kondisi terkini kota Indonesia")
-            map_df = latest_per_city.dropna(subset=["latitude", "longitude"]).copy()
-            map_df["marker_size"] = (
-                map_df["us_aqi"].fillna(25.0).clip(lower=15.0, upper=250.0)
-            )
 
-            fig_map = px.scatter_map(
-                map_df,
-                lat="latitude",
-                lon="longitude",
-                color="aqi_category",
-                size="marker_size",
-                size_max=28,
-                hover_name="city",
-                color_discrete_map=AQI_COLOR_MAP,
-                custom_data=[
-                    "province",
-                    "us_aqi",
-                    "pm2_5",
-                    "temperature_2m",
-                    "relative_humidity_2m",
-                    "aqi_category",
-                ],
-                zoom=3.8,
-                center={"lat": -2.5, "lon": 113.5},
-                map_style="carto-positron",
+            map_ctrl_col1, map_ctrl_col2 = st.columns([3, 2], vertical_alignment="center")
+            with map_ctrl_col1:
+                map_focus = st.segmented_control(
+                    "Cakupan wilayah peta",
+                    options=["Nasional", "Jawa & Bali"],
+                    default="Nasional",
+                    label_visibility="collapsed",
+                    key="map_region_focus",
+                )
+                if not map_focus:
+                    map_focus = "Nasional"
+            with map_ctrl_col2:
+                enable_clustering = st.toggle(
+                    "Klaster otomatis",
+                    value=(map_focus == "Nasional"),
+                    help="Mengelompokkan titik kota yang berdekatan saat peta diperkecil (zoom-out) agar tidak saling menumpuk.",
+                    key="map_cluster_toggle",
+                )
+
+            map_df = latest_per_city.dropna(subset=["latitude", "longitude"]).copy()
+
+            # Ukuran titik proporsional & ringkas (10px - 17px) agar tidak menumpuk di Jawa & Bali
+            aqi_clipped = map_df["us_aqi"].fillna(30.0).clip(lower=10.0, upper=200.0)
+            marker_sizes = (10.0 + ((aqi_clipped - 10.0) / 190.0) * 7.0).round(1).tolist()
+            marker_colors = [
+                AQI_COLOR_MAP.get(str(cat), "#64748b") for cat in map_df["aqi_category"]
+            ]
+
+            hover_texts = [
+                (
+                    f"<b>{row['city']}</b> ({row['province']})<br>"
+                    f"Status udara: <b>{row['aqi_category']}</b><br>"
+                    f"US AQI: {row['us_aqi']:.0f} | PM2.5: {row['pm2_5']:.1f} µg/m³<br>"
+                    f"Suhu: {row['temperature_2m']:.1f} °C | Kelembapan: {row['relative_humidity_2m']:.0f}%"
+                )
+                for _, row in map_df.iterrows()
+            ]
+
+            map_center = (
+                {"lat": -7.35, "lon": 110.9}
+                if map_focus == "Jawa & Bali"
+                else {"lat": -2.4, "lon": 113.5}
             )
-            fig_map.update_traces(
-                hovertemplate=(
-                    "<b>%{hovertext}</b> (%{customdata[0]})<br>"
-                    "Status udara: <b>%{customdata[5]}</b><br>"
-                    "US AQI: %{customdata[1]:.0f} | PM2.5: %{customdata[2]:.1f} µg/m³<br>"
-                    "Suhu: %{customdata[3]:.1f} °C | Kelembapan: %{customdata[4]:.0f}%<extra></extra>"
+            map_zoom = 5.55 if map_focus == "Jawa & Bali" else 3.75
+
+            fig_map = go.Figure(
+                go.Scattermap(
+                    lat=map_df["latitude"].tolist(),
+                    lon=map_df["longitude"].tolist(),
+                    mode="markers+text" if map_focus == "Jawa & Bali" else "markers",
+                    text=map_df["city"].tolist(),
+                    textposition="top center",
+                    textfont=dict(size=11, color="#0F172A"),
+                    hovertext=hover_texts,
+                    hoverinfo="text",
+                    marker=dict(
+                        size=marker_sizes,
+                        color=marker_colors,
+                        opacity=0.9,
+                    ),
+                    cluster=dict(
+                        enabled=bool(enable_clustering),
+                        maxzoom=4,
+                        step=38,
+                        size=21,
+                        color="#1D4ED8",
+                        opacity=0.88,
+                    ),
                 )
             )
             fig_map.update_layout(
-                margin=dict(l=0, r=0, t=20, b=0),
-                height=390,
-                legend=dict(
-                    title="",
-                    orientation="h",
-                    yanchor="bottom",
-                    y=1.01,
-                    xanchor="left",
-                    x=0,
+                map=dict(
+                    style="carto-positron",
+                    center=map_center,
+                    zoom=map_zoom,
                 ),
+                hoverlabel=dict(
+                    bgcolor="#0F172A",
+                    bordercolor="#334155",
+                    font=dict(color="#F8FAFC", size=12),
+                ),
+                margin=dict(l=0, r=0, t=6, b=0),
+                height=360,
+                showlegend=False,
             )
             st.plotly_chart(
                 fig_map,
                 alt="Peta sebaran kualitas udara dan cuaca terkini di kota-kota besar Indonesia",
             )
+            st.caption(
+                ":green-badge[Baik (0–50)] :orange-badge[Sedang (51–100)] "
+                ":red-badge[Tidak Sehat (>100)] — perbesar peta untuk mengurai titik klaster."
+            )
 
-    # Ringkasan Tabel Kondisi Terkini Seluruh Kota Terpilih
+    # Ringkasan Tabel Kondisi Terkini Seluruh Kota Terpilih (Ringkas Tanpa Horizontal Scroll + Opsi Kolom Tambahan)
     with st.container(border=True):
-        st.subheader(":material/table_chart: Ringkasan indikator terbaru per kota")
-        latest_display = latest_per_city[
-            [
-                "city",
-                "province",
-                "timestamp",
-                "aqi_category",
-                "us_aqi",
-                "pm2_5",
-                "pm10",
-                "temperature_2m",
-                "relative_humidity_2m",
-                "precipitation",
-                "wind_speed_10m",
-            ]
-        ].sort_values("us_aqi", ascending=False)
+        tbl_head_col1, tbl_head_col2 = st.columns([2, 3], vertical_alignment="center")
+        with tbl_head_col1:
+            st.subheader(":material/table_chart: Ringkasan indikator terbaru per kota")
+        with tbl_head_col2:
+            extra_selected_keys = st.pills(
+                "Tambahkan kolom cuaca & polutan lainnya",
+                options=list(EXTRA_TABLE_COLUMNS.keys()),
+                format_func=lambda k: EXTRA_TABLE_COLUMNS[k],
+                default=[],
+                selection_mode="multi",
+                key="summary_extra_cols_pills",
+            )
+
+        table_df = latest_per_city.sort_values("us_aqi", ascending=False).copy()
+        # Gunakan list tunggal agar MultiselectColumn merender badge pil berwarna untuk kategori udara
+        table_df["aqi_badge"] = table_df["aqi_category"].apply(lambda x: [str(x)])
+
+        core_cols = ["city", "aqi_badge", "us_aqi", "pm2_5", "temperature_2m", "timestamp"]
+        ordered_extra = [k for k in EXTRA_TABLE_COLUMNS if k in (extra_selected_keys or [])]
+        visible_cols = core_cols[:1] + ordered_extra[:1] + core_cols[1:] + ordered_extra[1:]
+        # Pastikan tidak ada duplikasi urutan kolom
+        dedup_visible_cols: list[str] = []
+        for col_name in core_cols + ordered_extra:
+            if col_name not in dedup_visible_cols and col_name in table_df.columns:
+                dedup_visible_cols.append(col_name)
 
         st.dataframe(
-            latest_display,
+            table_df[dedup_visible_cols],
             hide_index=True,
             column_config={
-                "city": st.column_config.TextColumn("Kota"),
-                "province": st.column_config.TextColumn("Provinsi"),
-                "timestamp": st.column_config.DatetimeColumn(
-                    "Waktu observasi", format="DD MMM YYYY, HH:mm"
+                "city": st.column_config.TextColumn("Kota", pinned=True),
+                "aqi_badge": st.column_config.MultiselectColumn(
+                    "Status udara",
+                    options=AQI_BADGE_OPTIONS,
+                    color=AQI_BADGE_COLORS,
                 ),
-                "aqi_category": st.column_config.TextColumn("Kategori udara"),
                 "us_aqi": st.column_config.ProgressColumn(
                     "US AQI", format="%.0f", min_value=0, max_value=200
                 ),
                 "pm2_5": st.column_config.NumberColumn("PM2.5 (µg/m³)", format="%.1f"),
-                "pm10": st.column_config.NumberColumn("PM10 (µg/m³)", format="%.1f"),
                 "temperature_2m": st.column_config.NumberColumn("Suhu (°C)", format="%.1f"),
+                "timestamp": st.column_config.DatetimeColumn(
+                    "Waktu observasi", format="DD MMM YYYY, HH:mm"
+                ),
+                "province": st.column_config.TextColumn("Provinsi"),
+                "pm10": st.column_config.NumberColumn("PM10 (µg/m³)", format="%.1f"),
                 "relative_humidity_2m": st.column_config.NumberColumn("Kelembapan (%)", format="%.0f"),
                 "precipitation": st.column_config.NumberColumn("Curah hujan (mm)", format="%.1f"),
                 "wind_speed_10m": st.column_config.NumberColumn("Angin (km/jam)", format="%.1f"),
+                "uv_index": st.column_config.NumberColumn("Indeks UV", format="%.1f"),
             },
-            alt="Tabel indikator kualitas udara dan cuaca terbaru untuk setiap kota",
+            alt="Tabel ringkas indikator kualitas udara dan suhu terbaru untuk setiap kota",
         )
+
+        detail_expander = st.expander(
+            ":material/science: Ekspansi detail lengkap polutan kimia (CO, NO₂, O₃, PM10) & meteorologi",
+            on_change="rerun",
+            key="full_pollutant_expander",
+        )
+        if detail_expander.open:
+            with detail_expander:
+                detail_cols = [
+                    "city",
+                    "province",
+                    "pm10",
+                    "carbon_monoxide",
+                    "nitrogen_dioxide",
+                    "ozone",
+                    "uv_index",
+                    "relative_humidity_2m",
+                    "precipitation",
+                    "wind_speed_10m",
+                ]
+                avail_detail_cols = [c for c in detail_cols if c in table_df.columns]
+                st.dataframe(
+                    table_df[avail_detail_cols],
+                    hide_index=True,
+                    column_config={
+                        "city": st.column_config.TextColumn("Kota", pinned=True),
+                        "province": st.column_config.TextColumn("Provinsi"),
+                        "pm10": st.column_config.NumberColumn("PM10 (µg/m³)", format="%.1f"),
+                        "carbon_monoxide": st.column_config.NumberColumn("CO (µg/m³)", format="%.1f"),
+                        "nitrogen_dioxide": st.column_config.NumberColumn("NO₂ (µg/m³)", format="%.1f"),
+                        "ozone": st.column_config.NumberColumn("O₃ (µg/m³)", format="%.1f"),
+                        "uv_index": st.column_config.NumberColumn("Indeks UV", format="%.1f"),
+                        "relative_humidity_2m": st.column_config.NumberColumn("Kelembapan (%)", format="%.0f"),
+                        "precipitation": st.column_config.NumberColumn("Curah hujan (mm)", format="%.1f"),
+                        "wind_speed_10m": st.column_config.NumberColumn("Angin (km/jam)", format="%.1f"),
+                    },
+                    alt="Tabel detail polutan kimia dan cuaca lengkap per kota",
+                )
 
 
 # ============================================================================
@@ -597,7 +753,6 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
     else:
         fx_max_dt = fx_all_df["date_dt"].max()
         fx_window_days = days_window if days_window is not None else 90
-        # Untuk kurs harian pasar kerja, minimal gunakan jendela 7 hari bila filter "24 jam terakhir" dipilih
         effective_fx_days = max(fx_window_days, 7)
         fx_cutoff = fx_max_dt - timedelta(days=effective_fx_days)
         fx_filtered = fx_all_df[fx_all_df["date_dt"] >= fx_cutoff].copy()
@@ -615,19 +770,19 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
         if not selected_ccy:
             selected_ccy = currencies_avail[:1]
 
-        # KPI Cards untuk 4 mata uang terpilih teratas
+        # KPI Cards dengan format Rupiah Indonesia lengkap (misal Rp 18.378,30)
         fx_kpi_cols = st.columns(min(4, len(selected_ccy)))
         for idx, ccy in enumerate(selected_ccy[:4]):
             ccy_rows = fx_filtered[fx_filtered["currency"] == ccy].sort_values("date_dt")
             if not ccy_rows.empty:
                 latest_rate = float(ccy_rows.iloc[-1]["idr_per_unit"])
                 first_rate = float(ccy_rows.iloc[0]["idr_per_unit"])
-                fx_delta, fx_desc = format_pct_delta(latest_rate, first_rate)
+                fx_delta, _ = format_pct_delta(latest_rate, first_rate)
                 spark_vals = ccy_rows["idr_per_unit"].round(2).tolist()
                 with fx_kpi_cols[idx]:
                     st.metric(
                         label=f"1 {ccy} dalam Rupiah",
-                        value=f"Rp {latest_rate:,.2f}",
+                        value=format_rupiah_id(latest_rate),
                         delta=fx_delta,
                         delta_description=f"selama {len(ccy_rows)} hari bursa",
                         delta_color="inverse",
@@ -646,24 +801,45 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                     index=0,
                     key="fx_focus_select",
                 )
-                focus_df = fx_filtered[fx_filtered["currency"] == focus_ccy].sort_values("date_dt")
+                focus_df = fx_filtered[fx_filtered["currency"] == focus_ccy].sort_values("date_dt").copy()
+                # Format nominal asli secara eksplisit untuk tooltip (mis. Rp 18.378,30)
+                focus_df["rupiah_lengkap"] = focus_df["idr_per_unit"].apply(format_rupiah_id)
+
                 fig_fx = go.Figure()
                 fig_fx.add_trace(
                     go.Scatter(
                         x=focus_df["date_dt"],
                         y=focus_df["idr_per_unit"],
+                        customdata=focus_df["rupiah_lengkap"],
                         mode="lines+markers",
-                        name=f"{focus_ccy}/IDR",
-                        hovertemplate="Tanggal: %{x|%d %b %Y}<br>Kurs: <b>Rp %{y:,.2f}</b><extra></extra>",
+                        line=dict(color="#2563EB", width=2.5),
+                        marker=dict(size=6),
+                        name=f"1 {focus_ccy}",
+                        hovertemplate=(
+                            "<b>1 " + focus_ccy + "</b> = <b>%{customdata}</b><extra></extra>"
+                        ),
                     )
                 )
                 fig_fx.update_layout(
                     title=f"Pergerakan nilai tukar 1 {focus_ccy} terhadap Rupiah (IDR)",
-                    xaxis_title="Tanggal publikasi ECB",
-                    yaxis_title="Rupiah (IDR)",
+                    xaxis=dict(
+                        title="Tanggal publikasi ECB",
+                        hoverformat="%d %b %Y",
+                    ),
+                    yaxis=dict(
+                        title="Nominal Rupiah (IDR)",
+                        tickprefix="Rp ",
+                        tickformat=",.0f",
+                        separatethousands=True,
+                    ),
                     hovermode="x unified",
-                    height=380,
-                    margin=dict(l=16, r=16, t=44, b=16),
+                    hoverlabel=dict(
+                        bgcolor="#0F172A",
+                        bordercolor="#334155",
+                        font=dict(color="#F8FAFC", size=12.5),
+                    ),
+                    height=390,
+                    margin=dict(l=24, r=16, t=44, b=16),
                 )
                 st.plotly_chart(
                     fig_fx,
@@ -684,24 +860,36 @@ elif active_section == ":material/currency_exchange: Kurs ekonomi publik (IDR)":
                             {
                                 "currency": ccy,
                                 "pct_change": round(pct_chg, 2),
-                                "latest_idr": round(end_v, 2),
+                                "rupiah_lengkap": format_rupiah_id(end_v),
                             }
                         )
                 pct_df = pd.DataFrame(pct_rows).sort_values("pct_change", ascending=True)
                 if not pct_df.empty:
-                    fig_fx_bar = px.bar(
-                        pct_df,
-                        x="pct_change",
-                        y="currency",
-                        orientation="h",
-                        custom_data=["latest_idr"],
-                        labels={"pct_change": "Perubahan (%)", "currency": "Mata uang"},
-                    )
-                    fig_fx_bar.update_traces(
-                        hovertemplate="<b>1 %{y}</b> = Rp %{customdata[0]:,.2f}<br>Perubahan: %{x:+.2f}%<extra></extra>"
+                    bar_colors = [
+                        "#ef4444" if val > 0 else "#10b981" for val in pct_df["pct_change"]
+                    ]
+                    fig_fx_bar = go.Figure(
+                        go.Bar(
+                            x=pct_df["pct_change"],
+                            y=pct_df["currency"],
+                            orientation="h",
+                            customdata=pct_df["rupiah_lengkap"],
+                            marker_color=bar_colors,
+                            hovertemplate=(
+                                "<b>1 %{y}</b> = <b>%{customdata}</b><br>"
+                                "Perubahan periode ini: %{x:+.2f}%<extra></extra>"
+                            ),
+                        )
                     )
                     fig_fx_bar.update_layout(
-                        height=380,
+                        xaxis_title="Perubahan (%)",
+                        yaxis_title="Mata uang",
+                        hoverlabel=dict(
+                            bgcolor="#0F172A",
+                            bordercolor="#334155",
+                            font=dict(color="#F8FAFC", size=12),
+                        ),
+                        height=390,
                         margin=dict(l=12, r=12, t=20, b=12),
                     )
                     st.plotly_chart(
@@ -726,18 +914,35 @@ else:
             if etl_logs_df.empty:
                 st.info("Belum ada riwayat log eksekusi ETL yang tercatat.", title="Log kosong")
             else:
+                logs_display = etl_logs_df.copy()
+                # Ubah status menjadi list tunggal agar MultiselectColumn merender badge pil berwarna kontras
+                logs_display["status_badge"] = logs_display["status"].apply(
+                    lambda s: [str(s).upper().strip()]
+                )
+                display_log_cols = [
+                    "status_badge",
+                    "run_started_at",
+                    "run_finished_at",
+                    "env_rows_upserted",
+                    "fx_rows_upserted",
+                    "message",
+                ]
                 st.dataframe(
-                    etl_logs_df,
+                    logs_display[display_log_cols],
                     hide_index=True,
                     column_config={
-                        "id": None,
+                        "status_badge": st.column_config.MultiselectColumn(
+                            "Status",
+                            options=ETL_STATUS_OPTIONS,
+                            color=ETL_STATUS_COLORS,
+                            width="small",
+                        ),
                         "run_started_at": st.column_config.DatetimeColumn(
                             "Mulai (UTC)", format="DD MMM YYYY, HH:mm:ss"
                         ),
                         "run_finished_at": st.column_config.DatetimeColumn(
                             "Selesai (UTC)", format="DD MMM YYYY, HH:mm:ss"
                         ),
-                        "status": st.column_config.TextColumn("Status"),
                         "env_rows_upserted": st.column_config.NumberColumn(
                             "Baris cuaca & AQI", format="%d"
                         ),
@@ -746,7 +951,7 @@ else:
                         ),
                         "message": st.column_config.TextColumn("Ringkasan"),
                     },
-                    alt="Tabel log riwayat eksekusi otomatis pipeline ETL",
+                    alt="Tabel log riwayat eksekusi otomatis pipeline ETL dengan indikator badge status",
                 )
 
     with col_export:
