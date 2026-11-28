@@ -92,6 +92,22 @@ def build_http_session() -> requests.Session:
     return session
 
 
+def classify_request_error(exc: Exception) -> str:
+    """Mengubah exception jaringan/API menjadi label diagnostik singkat untuk tabel audit ETL."""
+    if isinstance(exc, requests.Timeout):
+        return "API Timeout"
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, requests.ConnectionError):
+        err_text = str(exc)
+        if "NameResolutionError" in err_text or "getaddrinfo" in err_text:
+            return "DNS / Network Unreachable"
+        return "Connection Error"
+    if isinstance(exc, ValueError):
+        return "Invalid JSON Payload"
+    return type(exc).__name__
+
+
 # ============================================================================
 # EXTRACT LAYER (FR-1.1 & FR-1.2)
 # ============================================================================
@@ -101,6 +117,7 @@ def fetch_city_air_and_weather(
     city: CityLocation,
     past_days: int = DEFAULT_PAST_DAYS,
     session: requests.Session | None = None,
+    error_collector: list[str] | None = None,
 ) -> pd.DataFrame:
     """
     Mengambil data kualitas udara dan cuaca per jam untuk satu kota dari Open-Meteo.
@@ -144,17 +161,26 @@ def fetch_city_air_and_weather(
         wx_resp.raise_for_status()
         wx_json: dict[str, Any] = wx_resp.json()
     except requests.RequestException as exc:
-        logger.error("Gagal menghubungi API Open-Meteo untuk kota %s: %s", city.name, exc)
+        diag = classify_request_error(exc)
+        if error_collector is not None and diag not in error_collector:
+            error_collector.append(diag)
+        logger.error("Gagal menghubungi API Open-Meteo untuk kota %s [%s]: %s", city.name, diag, exc)
         return pd.DataFrame()
     except ValueError as exc:
+        if error_collector is not None and "Invalid JSON Payload" not in error_collector:
+            error_collector.append("Invalid JSON Payload")
         logger.error("Respons JSON tidak valid untuk kota %s: %s", city.name, exc)
         return pd.DataFrame()
 
     if "hourly" not in aq_json or "time" not in aq_json.get("hourly", {}):
+        if error_collector is not None and "Schema Changed (AQ)" not in error_collector:
+            error_collector.append("Schema Changed (AQ)")
         logger.error("Struktur data hourly Air Quality berubah/kosong untuk %s.", city.name)
         return pd.DataFrame()
 
     if "hourly" not in wx_json or "time" not in wx_json.get("hourly", {}):
+        if error_collector is not None and "Schema Changed (Weather)" not in error_collector:
+            error_collector.append("Schema Changed (Weather)")
         logger.error("Struktur data hourly Weather berubah/kosong untuk %s.", city.name)
         return pd.DataFrame()
 
@@ -177,6 +203,8 @@ def fetch_city_air_and_weather(
         merged["longitude"] = city.longitude
         return merged
     except Exception as exc:
+        if error_collector is not None and "Merge Processing Error" not in error_collector:
+            error_collector.append("Merge Processing Error")
         logger.exception("Gagal menggabungkan payload data mentah untuk kota %s: %s", city.name, exc)
         return pd.DataFrame()
 
@@ -184,6 +212,7 @@ def fetch_city_air_and_weather(
 def fetch_all_cities_environmental_raw(
     cities: tuple[CityLocation, ...] = INDONESIAN_CITIES,
     past_days: int = DEFAULT_PAST_DAYS,
+    error_collector: list[str] | None = None,
 ) -> pd.DataFrame:
     """Mengambil data kualitas udara & cuaca untuk seluruh kota target."""
     session = build_http_session()
@@ -191,7 +220,12 @@ def fetch_all_cities_environmental_raw(
 
     for city in cities:
         logger.info("Mengambil data kualitas udara & cuaca publik: %s (%s)...", city.name, city.province)
-        city_df = fetch_city_air_and_weather(city=city, past_days=past_days, session=session)
+        city_df = fetch_city_air_and_weather(
+            city=city,
+            past_days=past_days,
+            session=session,
+            error_collector=error_collector,
+        )
         if not city_df.empty:
             frames.append(city_df)
 
@@ -206,6 +240,7 @@ def fetch_public_exchange_rates_raw(
     lookback_days: int = CURRENCY_LOOKBACK_DAYS,
     currencies: tuple[str, ...] = REFERENCE_CURRENCIES,
     session: requests.Session | None = None,
+    error_collector: list[str] | None = None,
 ) -> pd.DataFrame:
     """
     Mengambil data historis kurs mata uang publik terhadap IDR dari Frankfurter ECB API.
@@ -223,6 +258,8 @@ def fetch_public_exchange_rates_raw(
         latest_payload = latest_resp.json()
         latest_date_str = latest_payload.get("date")
         if not latest_date_str:
+            if error_collector is not None and "Schema Changed (FX)" not in error_collector:
+                error_collector.append("Schema Changed (FX)")
             logger.error("Payload latest Frankfurter tidak memuat atribut 'date'.")
             return pd.DataFrame()
 
@@ -238,9 +275,14 @@ def fetch_public_exchange_rates_raw(
         hist_resp.raise_for_status()
         hist_payload = hist_resp.json()
     except requests.RequestException as exc:
-        logger.error("Gagal menghubungi API kurs publik Frankfurter: %s", exc)
+        diag = classify_request_error(exc)
+        if error_collector is not None and diag not in error_collector:
+            error_collector.append(diag)
+        logger.error("Gagal menghubungi API kurs publik Frankfurter [%s]: %s", diag, exc)
         return pd.DataFrame()
     except (ValueError, KeyError) as exc:
+        if error_collector is not None and "Invalid JSON Payload" not in error_collector:
+            error_collector.append("Invalid JSON Payload")
         logger.error("Gagal memproses respons JSON kurs publik: %s", exc)
         return pd.DataFrame()
 
@@ -436,25 +478,36 @@ def run_etl_pipeline(
     notes: list[str] = []
 
     try:
+        env_errors: list[str] = []
+        fx_errors: list[str] = []
+
         # 1. Pipeline Kualitas Udara & Cuaca
-        raw_env = fetch_all_cities_environmental_raw(past_days=past_days)
+        raw_env = fetch_all_cities_environmental_raw(
+            past_days=past_days,
+            error_collector=env_errors,
+        )
         clean_env = clean_environmental_data(raw_env)
         if not clean_env.empty:
             env_rows = upsert_environmental_data(clean_env, engine=engine)
             notes.append(f"Env={env_rows} baris")
         else:
             status = "PARTIAL"
-            notes.append("Env kosong/gagal")
+            reason_env = ", ".join(env_errors) if env_errors else "Data kosong"
+            notes.append(f"Env gagal [{reason_env}]")
 
         # 2. Pipeline Kurs Ekonomi Publik
-        raw_fx = fetch_public_exchange_rates_raw(lookback_days=currency_days)
+        raw_fx = fetch_public_exchange_rates_raw(
+            lookback_days=currency_days,
+            error_collector=fx_errors,
+        )
         clean_fx = clean_exchange_rate_data(raw_fx)
         if not clean_fx.empty:
             fx_rows = upsert_exchange_rates(clean_fx, engine=engine)
             notes.append(f"FX={fx_rows} baris")
         else:
             status = "PARTIAL" if env_rows > 0 else "FAILED"
-            notes.append("FX kosong/gagal")
+            reason_fx = ", ".join(fx_errors) if fx_errors else "Data kosong"
+            notes.append(f"FX gagal [{reason_fx}]")
 
         if env_rows == 0 and fx_rows == 0:
             status = "FAILED"
