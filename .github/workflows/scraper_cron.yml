@@ -1,0 +1,69 @@
+name: Automated Public Open-Data ETL Cron
+
+on:
+  schedule:
+    # Berjalan otomatis setiap 6 jam (00:00, 06:00, 12:00, 18:00 UTC)
+    # Sangat hemat kuota: ~120 eksekusi/bulan x ~30 detik = ~60 menit/bulan (jauh di bawah batas gratis 2.000 menit/bulan)
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      past_days:
+        description: "Jumlah hari historis kualitas udara & cuaca yang diambil (1-92)"
+        required: false
+        default: "7"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: open-data-etl-cron
+  cancel-in-progress: false
+
+jobs:
+  run-etl-pipeline:
+    name: Extract, Transform & Load Public Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run ETL Fetcher & Cleaner
+        env:
+          # Jika secret DATABASE_URL (Supabase PostgreSQL) disetel di GitHub Secrets,
+          # skrip otomatis menyimpan ke Supabase. Jika kosong, skrip menyimpan ke data/public_data.db (SQLite).
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          PAST_DAYS="${{ github.event.inputs.past_days || '7' }}"
+          python src/fetcher.py --past-days "$PAST_DAYS" --currency-days 30
+
+      - name: Commit Updated SQLite Database (Zero-Cost Git-Backed Fallback)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ] && [ -f "data/public_data.db" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/public_data.db
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(data): automated public open-data snapshot [skip ci]"
+              git push
+            else
+              echo "Tidak ada perubahan baru pada database SQLite."
+            fi
+          else
+            echo "Menggunakan Supabase Cloud (DATABASE_URL aktif), melewati commit SQLite lokal."
+          fi
